@@ -4,7 +4,14 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
-
+  cloud:
+    openfeign:
+      client:
+        config:
+          user-profile-client:
+            connectTimeout: ${USER_PROFILE_CONNECT_TIMEOUT:2000}
+            readTimeout: ${USER_PROFILE_READ_TIMEOUT:3000}
+            loggerLevel: basic
   jpa:
     hibernate:
       ddl-auto: validate
@@ -18,5 +25,10 @@ server:
 
 logging:
   level:
+    org.softspace.customer.client.UserProfileClient: DEBUG
     org.softspace.customer: DEBUG
     org.springframework: INFO
+
+clients:
+  user-profile:
+    base-url: ${USER_PROFILE_SERVICE_URL:http://localhost:8081}

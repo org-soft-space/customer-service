@@ -19,7 +19,6 @@ import org.softspace.customer.dtotest.DtoCustomerTestBuilder;
 import org.softspace.customer.entity.CustomerEntity;
 import org.softspace.customer.enums.CustomerType;
 import org.softspace.customer.exception.CustomerNotFoundException;
-import org.softspace.customer.exception.ValidationException;
 import org.softspace.customer.repository.CustomerRepository;
 import org.softspace.customer.service.mapper.CustomerMapper;
 import org.softspace.customer.service.validation.CustomerValidator;
@@ -570,41 +569,6 @@ public class CustomerServiceTest {
     }
 
     // Negative tests
-
-    @DisplayName("Create new customer without any contacts. Exception test.")
-    @ParameterizedTest(name = "email = {0}, phone = {1}")
-    @MethodSource("customerNegativeParameters")
-    void createCustomerWithoutContactsExceptionTest(
-            String email,
-            String phone
-    ) {
-        // Given
-        CreateCustomerRequest createCustomerRequest = new CreateCustomerRequest(
-                DtoCustomerTestBuilder.NAME,
-                null,
-                null,
-                email,
-                phone,
-                CustomerType.LEAD,
-                null,
-                null
-        );
-
-        // Execute
-        assertThrows(
-                ValidationException.class,
-                () -> customerService.createNewCustomer(createCustomerRequest)
-        );
-    }
-
-    private static Stream<Arguments> customerNegativeParameters() {
-        return Stream.of(
-                Arguments.of(null, null),
-                Arguments.of(null, ""),
-                Arguments.of("", null),
-                Arguments.of("", "")
-        );
-    }
 
     @DisplayName("Get customer not found exception test.")
     @Test

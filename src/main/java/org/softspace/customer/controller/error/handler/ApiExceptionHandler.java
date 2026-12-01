@@ -8,6 +8,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.softspace.customer.client.exception.CustomerTypeTransferException;
+import org.softspace.customer.client.exception.ExternalUserProfileNotFoundException;
+import org.softspace.customer.client.exception.UserProfileInteractionException;
+import org.softspace.customer.client.exception.UserProfileServiceUnavailableException;
 import org.softspace.customer.dto.error.ErrorResponse;
 import org.softspace.customer.exception.CustomerNotArchivedException;
 import org.softspace.customer.exception.CustomerNotFoundException;
@@ -34,7 +38,7 @@ public class ApiExceptionHandler {
     private final Tracer tracer;
 
     @ExceptionHandler(CustomerNotFoundException.class)
-    public ResponseEntity<ErrorResponse> customerNotFoundExceptionHandler(CustomerNotFoundException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> customerNotFoundException(CustomerNotFoundException ex, HttpServletRequest request) {
         String message = "Customer not found.";
         Instant timestamp = Instant.now();
         log.warn(message, ex);
@@ -50,7 +54,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> methodWebExchangeBindExceptionHandler(HttpMessageNotReadableException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> methodWebExchangeBindException(HttpMessageNotReadableException ex, HttpServletRequest request) {
         Instant timestamp = Instant.now();
         Throwable cause = ex.getMostSpecificCause();
         switch (cause) {
@@ -103,7 +107,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> methodArgumentNotValidExceptionHandler(MethodArgumentNotValidException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> methodArgumentNotValidException(MethodArgumentNotValidException ex, HttpServletRequest request) {
         String message = "Validation error.";
         Instant timestamp = Instant.now();
         Map<String, Object> details = new HashMap<>();
@@ -142,7 +146,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(ValidationException.class)
-    public ResponseEntity<ErrorResponse> validationExceptionHandler(ValidationException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> validationException(ValidationException ex, HttpServletRequest request) {
         String message = ex.getMessage() == null ? "Validation error." : ex.getMessage();
         Instant timestamp = Instant.now();
         log.warn(message, ex);
@@ -158,7 +162,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(CustomerNotArchivedException.class)
-    public ResponseEntity<ErrorResponse> customerNotArchivedExceptionHandler(CustomerNotArchivedException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> customerNotArchivedException(CustomerNotArchivedException ex, HttpServletRequest request) {
         String message = ex.getMessage() == null ? "Customer exists, but not archived" : ex.getMessage();
         Instant timestamp = Instant.now();
         log.warn(message, ex);
@@ -174,7 +178,7 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<ErrorResponse> internalExceptionHandler(RuntimeException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> internalException(RuntimeException ex, HttpServletRequest request) {
         String message = "Unexpected error.";
         Instant timestamp = Instant.now();
         log.error(message, ex);
@@ -187,6 +191,72 @@ public class ApiExceptionHandler {
                 getTraceId()
         );
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+    }
+
+    // ---- Client Exceptions ----
+
+    @ExceptionHandler(ExternalUserProfileNotFoundException.class)
+    public ResponseEntity<ErrorResponse> userProfileNotFoundException(ExternalUserProfileNotFoundException ex, HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "User profile not found" : ex.getMessage();
+        Instant timestamp = Instant.now();
+        log.warn(message, ex);
+        ErrorResponse errorResponse = new ErrorResponse(
+                ex.getErrorCode().name(),
+                message,
+                ex.getDetails(),
+                request.getRequestURI(),
+                timestamp,
+                getTraceId()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
+    }
+
+    @ExceptionHandler(UserProfileServiceUnavailableException.class)
+    public ResponseEntity<ErrorResponse> userProfileServiceUnavailableException(UserProfileServiceUnavailableException ex, HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "User profile service unavailable" : ex.getMessage();
+        Instant timestamp = Instant.now();
+        log.warn(message, ex);
+        ErrorResponse errorResponse = new ErrorResponse(
+                ex.getErrorCode().name(),
+                message,
+                ex.getDetails(),
+                request.getRequestURI(),
+                timestamp,
+                getTraceId()
+        );
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(errorResponse);
+    }
+
+    @ExceptionHandler(UserProfileInteractionException.class)
+    public ResponseEntity<ErrorResponse> userProfileInteractionException(UserProfileInteractionException ex, HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "User profile service interaction exception" : ex.getMessage();
+        Instant timestamp = Instant.now();
+        log.warn(message, ex);
+        ErrorResponse errorResponse = new ErrorResponse(
+                ex.getErrorCode().name(),
+                message,
+                ex.getDetails(),
+                request.getRequestURI(),
+                timestamp,
+                getTraceId()
+        );
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+    }
+
+    @ExceptionHandler(CustomerTypeTransferException.class)
+    public ResponseEntity<ErrorResponse> customerTypeTransferException(CustomerTypeTransferException ex, HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "Type Customer must have user-profile guid" : ex.getMessage();
+        Instant timestamp = Instant.now();
+        log.warn(message, ex);
+        ErrorResponse errorResponse = new ErrorResponse(
+                ex.getErrorCode().name(),
+                message,
+                ex.getDetails(),
+                request.getRequestURI(),
+                timestamp,
+                getTraceId()
+        );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
     }
 
     private String getTraceId() {
