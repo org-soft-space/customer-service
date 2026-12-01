@@ -3,8 +3,11 @@ package org.softspace.customer.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -39,6 +42,11 @@ import java.sql.ResultSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matching;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -61,6 +69,10 @@ public class CustomerIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @RegisterExtension
+    private static final WireMockExtension userProfileWireMock = WireMockExtension
+            .newInstance().options(wireMockConfig().dynamicPort()).build();
+
     private static final String BASE_URL = "/api/v1/customers";
     private static final UUID CUSTOMER_GUID = UUID.fromString("c479a77f-0386-4a0f-9245-0927d25b0e77");
 
@@ -75,6 +87,34 @@ public class CustomerIntegrationTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+
+        registry.add("clients.user-profile.base-url", userProfileWireMock::baseUrl);
+    }
+
+    @BeforeEach
+    void configureUserProfileWireMock() {
+        userProfileWireMock.stubFor(
+                get(urlPathEqualTo("/api/v1/users/exist"))
+                        .withQueryParam("guids", matching(".+"))
+                        .willReturn(
+                                aResponse()
+                                        .withStatus(200)
+                                        .withHeader(
+                                                "Content-Type",
+                                                "application/json"
+                                        )
+                                        .withBody("""
+                                                {
+                                                  "guids": [
+                                                    {{#each request.query.guids}}
+                                                      "{{this}}"{{#unless @last}},{{/unless}}
+                                                    {{/each}}
+                                                  ]
+                                                }
+                                                """)
+                                        .withTransformers("response-template")
+                        )
+        );
     }
 
     // ------ POSITIVE TESTS -------
@@ -230,7 +270,7 @@ public class CustomerIntegrationTest {
     }
 
     private static Stream<Arguments> paramsForNewCustomer() {
-        UUID guidOfManager = UUID.randomUUID();
+        UUID userProfileGuid = UUID.randomUUID();
         String email = "new-user@softspace.org";
         String phone = "+79991234567";
         return Stream.of(
@@ -241,8 +281,8 @@ public class CustomerIntegrationTest {
                         email,
                         phone,
                         CustomerType.LEAD,
-                        guidOfManager,
-                        guidOfManager
+                        userProfileGuid,
+                        userProfileGuid
                 ),
                 Arguments.of(
                         "NAME",
@@ -251,7 +291,7 @@ public class CustomerIntegrationTest {
                         null,
                         phone,
                         CustomerType.CUSTOMER,
-                        null,
+                        userProfileGuid,
                         null
                 ),
                 Arguments.of(
@@ -260,7 +300,7 @@ public class CustomerIntegrationTest {
                         null,
                         email,
                         null,
-                        CustomerType.CUSTOMER,
+                        CustomerType.LEAD,
                         null,
                         null
                 )
@@ -500,7 +540,7 @@ public class CustomerIntegrationTest {
                 "MIDDLE_NAME",
                 email,
                 "+79991234567",
-                CustomerType.LEAD,
+                CustomerType.CUSTOMER,
                 UUID.randomUUID(),
                 UUID.randomUUID()
         );
@@ -589,7 +629,7 @@ public class CustomerIntegrationTest {
                 Arguments.of("middleName", "Updated middleName"),
                 Arguments.of("email", updatedEmail),
                 Arguments.of("phone", updatedPhone),
-                Arguments.of("customerType", CustomerType.CUSTOMER.name()),
+                Arguments.of("customerType", CustomerType.LEAD.name()),
                 Arguments.of("userProfileGuid", UUID.randomUUID().toString()),
                 Arguments.of("responsibleManagerGuid", UUID.randomUUID().toString()),
                 Arguments.of("surname", null),
@@ -1151,7 +1191,7 @@ public class CustomerIntegrationTest {
         String updatedEmail = "updated-user@softspace.org";
         String updatedPhone = "+79997777777";
         CustomerType updatedCustomerType = CustomerType.CUSTOMER;
-        UUID updatedGuidOfManager = UUID.randomUUID();
+        UUID updatedUserProfileGuid = UUID.randomUUID();
 
         String updateCustomerRequest = """
                 {
@@ -1171,8 +1211,8 @@ public class CustomerIntegrationTest {
                 updatedEmail,
                 updatedPhone,
                 updatedCustomerType,
-                updatedGuidOfManager,
-                updatedGuidOfManager
+                updatedUserProfileGuid,
+                updatedUserProfileGuid
         );
 
         // Update deleted customer
