@@ -330,6 +330,7 @@ public class CustomerIntegrationTest {
         assertThat(body.customers().size()).isEqualTo(1);
         assertThat(body.customers().getFirst().guid()).isEqualTo(CUSTOMER_GUID);
 
+        // TODO:
 //                .andExpect(jsonPath("$.customers[0].id").doesNotExist())
     }
 
@@ -627,7 +628,7 @@ public class CustomerIntegrationTest {
     @Test
     void softDeleteCustomer() {
         CustomerDbResult customerDbResultBeforeDelete = jdbcTemplate.queryForObject(
-                "SELECT * FROM customer WHERE GUID = ?",
+                "SELECT * FROM customer WHERE guid = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
                 CUSTOMER_GUID
         );
@@ -643,7 +644,7 @@ public class CustomerIntegrationTest {
         assertNull(responseEntity.getBody());
 
         CustomerDbResult customerDbResulAfterDelete = jdbcTemplate.queryForObject(
-                "SELECT * FROM customer WHERE GUID = ?",
+                "SELECT * FROM customer WHERE guid = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
                 CUSTOMER_GUID
         );
@@ -897,11 +898,11 @@ public class CustomerIntegrationTest {
         assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         UUID customerGuid = customerResponse.getBody().guid();
 
-
         // Customer before update
-        Integer customerCountBeforeUpdate = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
+        CustomerDbResult customerBeforeUpdate = jdbcTemplate.queryForObject(
+                "SELECT * FROM customer WHERE guid = ?",
+                (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
+                customerGuid
         );
 
         ObjectNode request = objectMapper.createObjectNode();
@@ -930,14 +931,15 @@ public class CustomerIntegrationTest {
         assertThat(body.status()).isEqualTo("VALIDATION_ERROR");
 
         // Customer after update
-        Integer customerCountAfterUpdate = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
+        CustomerDbResult customerAfterUpdate = jdbcTemplate.queryForObject(
+                "SELECT * FROM customer WHERE guid = ?",
+                (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
+                customerGuid
         );
 
-        // TODO: Переделать и сравнить объекты до и после update. Удалить лишнее.
-//        assertThat(customerCountBeforeUpdate).isEqualTo(1);
-//        assertThat(customerCountAfterUpdate).isEqualTo(1);
+        // TODO: Переделать и сравнить объекты до и после update. Удалить лишнее. ==== DONE ====
+        assertThat(customerAfterUpdate).isEqualTo(customerBeforeUpdate);
+
     }
 
     private static Stream<Arguments> parametersForContactsUpdate() {
@@ -966,7 +968,7 @@ public class CustomerIntegrationTest {
     @Test
     void softDeleteCustomerTwice() {
         CustomerDbResult customerDbResultBeforeDelete = jdbcTemplate.queryForObject(
-                "SELECT * FROM customer WHERE GUID = ?",
+                "SELECT * FROM customer WHERE guid = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
                 CUSTOMER_GUID
         );
@@ -998,7 +1000,7 @@ public class CustomerIntegrationTest {
         assertThat(body.status()).isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND.name());
 
         CustomerDbResult customerDbResulAfterDelete = jdbcTemplate.queryForObject(
-                "SELECT * FROM customer WHERE GUID = ?",
+                "SELECT * FROM customer WHERE guid = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
                 CUSTOMER_GUID
         );
