@@ -44,7 +44,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -296,7 +295,8 @@ public class CustomerIntegrationTest {
         assertThat(headers.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
         assertNotNull(actualResponse);
 
-        String expectedJson = new ClassPathResource("responses/customerResponse.json").getContentAsString(StandardCharsets.UTF_8);
+        String expectedJson = new ClassPathResource("responses/customerResponse.json")
+                .getContentAsString(StandardCharsets.UTF_8);
         JSONAssert.assertEquals(expectedJson, actualResponse, true);
     }
 
@@ -316,22 +316,19 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Find all customers. Positive test")
     @Test
-    void findAllCustomers() {
+    void findAllCustomers() throws Exception {
         // Execute and then
-        ResponseEntity<CustomerListResponse> response = testRestTemplate.getForEntity(BASE_URL, CustomerListResponse.class);
+        ResponseEntity<String> response = testRestTemplate.getForEntity(BASE_URL, String.class);
         HttpHeaders headers = response.getHeaders();
-        CustomerListResponse body = response.getBody();
+        String actualResponse = response.getBody();
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(headers.getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
-        assertNotNull(body);
-        assertNotNull(body.customers());
-        assertFalse(body.customers().isEmpty());
-        assertThat(body.customers().size()).isEqualTo(1);
-        assertThat(body.customers().getFirst().guid()).isEqualTo(CUSTOMER_GUID);
+        assertNotNull(actualResponse);
 
-        // TODO:
-//                .andExpect(jsonPath("$.customers[0].id").doesNotExist())
+        String expectedJson = new ClassPathResource("responses/customerListResponse.json")
+                .getContentAsString(StandardCharsets.UTF_8);
+        JSONAssert.assertEquals(expectedJson, actualResponse, true);
     }
 
     @Sql(
@@ -443,11 +440,6 @@ public class CustomerIntegrationTest {
         assertThat(body.customerType()).isEqualTo(updatedCustomerType);
         assertThat(body.userProfileGuid()).isEqualTo(updatedGuidOfUserProfile);
         assertThat(body.responsibleManagerGuid()).isEqualTo(updatedGuidOfManager);
-
-
-        // TODO: JSONAssert.assertEquals() -- для тестирования с JSON файлами.
-        // TODO: если надо получить ответ до десериализации в объект, то можно воспользоваться JsonNode.class.
-        //  String expectedJson = new ClassPathResource("responses/example.json").getContentAsString(StandardCharsets.UTF_8);
 
 
         // Customer after update
