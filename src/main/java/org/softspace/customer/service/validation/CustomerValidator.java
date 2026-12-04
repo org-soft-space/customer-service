@@ -32,8 +32,7 @@ public class CustomerValidator {
     public static final String NO_ONE_FIELD_FOR_CONNECTION = "Must have one or both field to contact.";
     public static final String NO_ONE_FIELD_IN_OBJECT = "There is no one parameter.";
 
-    // TODO: Дополнить логику: если Lead меняется на Customer и у него нет UserProfile выбросить
-    //  соответствующее исключение.
+
     public void validateCreateCustomerRequest(CreateCustomerRequest createCustomerRequest) {
 
         if ((createCustomerRequest.email() == null || createCustomerRequest.email().isBlank())
@@ -70,7 +69,7 @@ public class CustomerValidator {
 
         validateParameter(
                 updateCustomerRequest.customerType(),
-                customerType -> customerType == null,
+                Objects::isNull,
                 "customerType",
                 "customer type must not be null"
         );
