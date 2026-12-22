@@ -32,3 +32,10 @@ logging:
 clients:
   user-profile:
     base-url: ${USER_PROFILE_SERVICE_URL:http://localhost:8081}
+
+softspace:
+  http-logging:
+    enabled: true
+    url-patterns:
+      - "/api/v1/customers/*"
+      - "/api/v1/status"

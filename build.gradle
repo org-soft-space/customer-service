@@ -14,8 +14,14 @@ java {
 }
 
 repositories {
+    maven {
+        name = 'githubPackages'
+        url = uri('https://maven.pkg.github.com/org-soft-space/http-logging-spring-boot-starter')
+        credentials(org.gradle.api.credentials.PasswordCredentials)
+    }
     mavenCentral()
 }
+
 
 sourceSets {
     integrationTest {
@@ -34,6 +40,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.openapitools:jackson-databind-nullable:0.2.6'
+
+    implementation 'org.softspace:http-logging-spring-boot-starter:0.0.1'
 
     implementation 'org.springframework.cloud:spring-cloud-starter-openfeign'
 
@@ -85,11 +93,15 @@ tasks.named('check') {
 }
 
 ext {
-    set ("springCloudVersion", "2025.0.3")
+    set("springCloudVersion", "2025.0.3")
 }
 
 dependencyManagement {
     imports {
         mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
     }
+}
+
+tasks.named('bootJar') {
+    destinationDirectory = layout.buildDirectory.dir('artifacts')
 }

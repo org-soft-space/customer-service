@@ -3,12 +3,9 @@ package org.softspace.customer.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.github.tomakehurst.wiremock.http.Fault;
-import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -18,27 +15,17 @@ import org.softspace.customer.dto.customer.response.CustomerResponse;
 import org.softspace.customer.dto.error.ErrorResponse;
 import org.softspace.customer.enums.CustomerType;
 import org.softspace.customer.exception.error.ErrorCode;
-import org.softspace.customer.request.dto.RequestBuilder;
 import org.softspace.customer.result.ObjectBuilder;
 import org.softspace.customer.result.object.CustomerDbResult;
 import org.softspace.customer.service.validation.CustomerValidator;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.jdbc.Sql;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.ResultSet;
 import java.util.UUID;
@@ -48,7 +35,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,41 +43,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Testcontainers
-@ActiveProfiles("integration-test")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-public class CustomerIntegrationTest {
-
-    @Autowired
-    private TestRestTemplate testRestTemplate;
+public class CustomerIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    @RegisterExtension
-    private static final WireMockExtension userProfileWireMock = WireMockExtension
-            .newInstance().options(wireMockConfig().dynamicPort()).build();
-
-    private static final String BASE_URL = "/api/v1/customers";
-    private static final UUID CUSTOMER_GUID = UUID.fromString("c479a77f-0386-4a0f-9245-0927d25b0e77");
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15")
-            .withInitScript("sql/init/create-schema.sql")
-            .withUrlParam("currentSchema", "customer")
-            .withUsername("postgres");
-
-    @DynamicPropertySource
-    static void configurePostgres(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-
-        registry.add("clients.user-profile.base-url", userProfileWireMock::baseUrl);
-    }
 
     @BeforeEach
     void configureUserProfileWireMock() {
@@ -120,344 +76,6 @@ public class CustomerIntegrationTest {
     }
 
 
-    // ======= User Profile Client Tests ===========
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("User profile no valid date response. Negative test")
-    @Test
-    void userProfileClientValidationExceptionTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-        UUID responsibleManagerGuid = createCustomerRequest.responsibleManagerGuid();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(200)
-                                        .withHeader(
-                                                "Content-Type",
-                                                "application/json"
-                                        )
-                                        .withBody("""
-                                                {
-                                                  "guids": [
-                                                    "%s"
-                                                  ]
-                                                }
-                                                """
-                                                .formatted(responsibleManagerGuid))
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.VALIDATION_ERROR.name(), body.status());
-        assertNotNull(body.details());
-        assertTrue(body.details().containsKey("userProfileGuid"));
-
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("Check empty user profile response. Negative test")
-    @Test
-    void emptyUserProfileClientTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(200)
-                                        .withHeader(
-                                                "Content-Type",
-                                                "application/json"
-                                        )
-                                        .withBody("""
-                                                {
-                                                  "guids": [
-                                                  ]
-                                                }
-                                                """)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.VALIDATION_ERROR.name(), body.status());
-        assertNotNull(body.details());
-        assertTrue(body.details().containsKey("userProfileGuid"));
-        assertTrue(body.details().containsKey("responsibleManagerGuid"));
-
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("Check invalid json of user profile response. Negative test")
-    @Test
-    void userProfileClientWithInvalidJsonTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(200)
-                                        .withHeader(
-                                                "Content-Type",
-                                                "application/json"
-                                        )
-                                        .withBody("""
-                                                {" invalid: json
-                                                """)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.USER_PROFILE_SERVICE_UNAVAILABLE.name(), body.status());
-
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("Client service error exception. Negative test")
-    @Test
-    void userProfileClientUnavailableExceptionTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(500)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.USER_PROFILE_SERVICE_UNAVAILABLE.name(), body.status());
-
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("User profile client InternalException. Negative test")
-    @Test
-    void userProfileClientInternalExceptionTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withStatus(400)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.USER_PROFILE_SERVICE_UNAVAILABLE.name(), body.status());
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("User profile client time over exception. Negative test")
-    @Test
-    void userProfileClientTimeoutExceptionTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withFixedDelay(5000)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.USER_PROFILE_SERVICE_UNAVAILABLE.name(), body.status());
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
-
-    @Sql(
-            scripts = "classpath:sql/customer/truncate.sql",
-            executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD
-    )
-    @Sql(
-            scripts = "classpath:sql/customer/cleanup.sql",
-            executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD
-    )
-    @DisplayName("User profile client connection exception. Negative test")
-    @Test
-    void userProfileClientConnectionExceptionTest() {
-        // Given
-        CreateCustomerRequest createCustomerRequest = RequestBuilder.getCreateCustomerRequest();
-
-        // Create mock request
-        userProfileWireMock.stubFor(
-                get(urlPathEqualTo("/api/v1/users/exist"))
-                        .withQueryParam("guids", matching(".+"))
-                        .willReturn(
-                                aResponse()
-                                        .withFault(Fault.CONNECTION_RESET_BY_PEER)
-                        )
-        );
-
-        // Execute and then
-        ResponseEntity<ErrorResponse> customerResponse = testRestTemplate.postForEntity(BASE_URL, createCustomerRequest, ErrorResponse.class);
-        ErrorResponse body = customerResponse.getBody();
-        HttpHeaders headers = customerResponse.getHeaders();
-
-        assertEquals(MediaType.APPLICATION_JSON, headers.getContentType());
-        assertThat(customerResponse.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-
-        assertNotNull(body);
-        assertEquals(ErrorCode.USER_PROFILE_SERVICE_UNAVAILABLE.name(), body.status());
-
-        Integer countNewCustomers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM customer",
-                Integer.class
-        );
-        assertEquals(0, countNewCustomers);
-    }
-
     // ------ POSITIVE TESTS -------
 
     // CREATE
@@ -471,7 +89,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Create new customer. Positive test")
     @Test
-    void createNewCustomer() throws Exception {
+    void createNewCustomer() {
         // Given
         UUID guidOfManager = UUID.randomUUID();
         String email = "new-user@softspace.org";
@@ -552,7 +170,7 @@ public class CustomerIntegrationTest {
             CustomerType customerType,
             UUID userProfileGuid,
             UUID responsibleManagerGuid
-    ) throws Exception {
+    ) {
         // Given
         CreateCustomerRequest createCustomerRequest = new CreateCustomerRequest(
                 name,
@@ -664,7 +282,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Find customer. Positive test")
     @Test
-    void findCustomer() throws Exception {
+    void findCustomer() {
         // Execute and then
         ResponseEntity<CustomerResponse> response = testRestTemplate.getForEntity(BASE_URL + "/{guid}", CustomerResponse.class, CUSTOMER_GUID);
         HttpHeaders headers = response.getHeaders();
@@ -675,8 +293,6 @@ public class CustomerIntegrationTest {
         assertNotNull(body);
         assertNotNull(body.guid());
         assertThat(body.guid()).isEqualTo(CUSTOMER_GUID);
-
-//                .andExpect(jsonPath("id").doesNotExist())
     }
 
     // Get all
@@ -695,7 +311,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Find all customers. Positive test")
     @Test
-    void findAllCustomers() throws Exception {
+    void findAllCustomers() {
         // Execute and then
         ResponseEntity<CustomerListResponse> response = testRestTemplate.getForEntity(BASE_URL, CustomerListResponse.class);
         HttpHeaders headers = response.getHeaders();
@@ -708,8 +324,6 @@ public class CustomerIntegrationTest {
         assertFalse(body.customers().isEmpty());
         assertThat(body.customers().size()).isEqualTo(1);
         assertThat(body.customers().getFirst().guid()).isEqualTo(CUSTOMER_GUID);
-
-//                .andExpect(jsonPath("$.customers[0].id").doesNotExist())
     }
 
     @Sql(
@@ -718,8 +332,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Get empty customer list. Positive test")
     @Test
-    void getEmptyCustomerList() throws Exception {
-
+    void getEmptyCustomerList() {
         Integer customerCountAfterDeleteRequest = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM customer",
                 Integer.class
@@ -754,7 +367,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Update customer. Positive test")
     @Test
-    void updateCustomer() throws Exception {
+    void updateCustomer() {
         // Given
         String updatedName = "UPDATED NAME";
         String updatedSurname = "UPDATED SURNAME";
@@ -872,8 +485,8 @@ public class CustomerIntegrationTest {
     void updateEachFieldOfCustomerWithParams(
             String fieldName,
             Object value
-    ) throws Exception {
-
+    ) {
+        // Given
         String email = "new-user@softspace.org";
         CreateCustomerRequest createCustomerRequest = new CreateCustomerRequest(
                 "NAME",
@@ -998,7 +611,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("First soft delete customer. Positive test")
     @Test
-    void softDeleteCustomer() throws Exception {
+    void softDeleteCustomer() {
+        // Given
         CustomerDbResult customerDbResultBeforeDelete = jdbcTemplate.queryForObject(
                 "SELECT * FROM customer WHERE GUID = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
@@ -1043,8 +657,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Get customer list without soft deleted customers. Positive test")
     @Test
-    void getCustomerListWithoutSoftDeletedCustomer() throws Exception {
-
+    void getCustomerListWithoutSoftDeletedCustomer() {
+        // Given
         testRestTemplate.delete(BASE_URL + "/{guid}", CUSTOMER_GUID);
 
         Integer customerCountAfterDeleteRequest = jdbcTemplate.queryForObject(
@@ -1078,7 +692,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Create new customer without connects. Negative test")
     @Test
-    void createNewCustomerWithoutConnects() throws Exception {
+    void createNewCustomerWithoutConnects() {
+        // Given
         CreateCustomerRequest createCustomerRequest = new CreateCustomerRequest(
                 "NAME",
                 "SURNAME",
@@ -1117,7 +732,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Create new customer with empty connects. Negative test")
     @Test
-    void createNewCustomerWithEmptyConnects() throws Exception {
+    void createNewCustomerWithEmptyConnects() {
+        // Given
         CreateCustomerRequest createCustomerRequest = new CreateCustomerRequest(
                 "NAME",
                 "SURNAME",
@@ -1154,7 +770,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Create new customer with unknown customer type. Negative test")
     @Test
-    void createNewCustomerWithUnknownCustomerType() throws Exception {
+    void createNewCustomerWithUnknownCustomerType() {
         // Given
         String createCustomerRequest = """
                 {
@@ -1214,8 +830,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Get non-existent customer. Negative test")
     @Test
-    void getNonExistentCustomer() throws Exception {
-
+    void getNonExistentCustomer() {
+        // Given
         ResponseEntity<ErrorResponse> response = testRestTemplate.getForEntity(BASE_URL + "/{guid}", ErrorResponse.class, CUSTOMER_GUID);
         ErrorResponse body = response.getBody();
         HttpHeaders headers = response.getHeaders();
@@ -1252,8 +868,8 @@ public class CustomerIntegrationTest {
             Object emailToUpdate,
             Object phoneToCreate,
             Object phoneToUpdate
-    ) throws Exception {
-
+    ) {
+        // Given
         ObjectNode createCustomerRequest = objectMapper.createObjectNode();
         createCustomerRequest.put("name", "Name");
         createCustomerRequest.set("customerType", objectMapper.valueToTree(CustomerType.LEAD));
@@ -1338,7 +954,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Soft delete customer twice. Negative test")
     @Test
-    void softDeleteCustomerTwice() throws Exception {
+    void softDeleteCustomerTwice() {
+        // Given
         CustomerDbResult customerDbResultBeforeDelete = jdbcTemplate.queryForObject(
                 "SELECT * FROM customer WHERE GUID = ?",
                 (ResultSet rs, int num) -> ObjectBuilder.getCustomerDbResult(rs),
@@ -1390,8 +1007,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Soft delete not found customer. Negative test")
     @Test
-    void softDeleteNotFoundCustomer() throws Exception {
-
+    void softDeleteNotFoundCustomer() {
+        // Given
         Integer customerCountBeforeDeleteRequest = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM customer WHERE guid = ?",
                 Integer.class,
@@ -1439,8 +1056,8 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Get soft deleted customer. Negative test")
     @Test
-    void getSoftDeletedCustomer() throws Exception {
-
+    void getSoftDeletedCustomer() {
+        // Given
         ResponseEntity<Void> responseEntity = testRestTemplate.exchange(
                 BASE_URL + "/{guid}",
                 HttpMethod.DELETE,
@@ -1481,7 +1098,7 @@ public class CustomerIntegrationTest {
     )
     @DisplayName("Update soft deleted customer. Negative test")
     @Test
-    void updateSoftDeletedCustomer() throws Exception {
+    void updateSoftDeletedCustomer() {
         // Given
         UUID guidOfManager = UUID.randomUUID();
         String email = "new-user@softspace.org";

@@ -46,12 +46,10 @@ public class CustomerValidator {
         UUID userProfileGuid = createCustomerRequest.userProfileGuid();
         UUID responsibleManagerGuid = createCustomerRequest.responsibleManagerGuid();
         CustomerType customerType = createCustomerRequest.customerType();
-
-        // Check user-profile guids
-        validateUserProfileGuids(userProfileGuid, responsibleManagerGuid);
-
         // Check customerType transfer
         validateCustomerTypeTransfer(customerType, userProfileGuid);
+        // Check user-profile guids
+        validateUserProfileGuids(userProfileGuid, responsibleManagerGuid);
     }
 
     public void validateUpdateCustomerRequest(
@@ -176,7 +174,6 @@ public class CustomerValidator {
     }
 
     private void validateCustomerTypeTransfer(CustomerType customerType, UUID userProfileGuid) {
-        // TODO: CustomerTypeTransferException
         if (customerType == CustomerType.CUSTOMER && userProfileGuid == null) {
             throw new CustomerTypeTransferException(
                     "Type Customer must have user-profile guid",

@@ -240,7 +240,7 @@ public class ApiExceptionHandler {
                 timestamp,
                 getTraceId()
         );
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(errorResponse);
     }
 
     @ExceptionHandler(CustomerTypeTransferException.class)
