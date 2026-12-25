@@ -10,7 +10,6 @@ import org.softspace.customer.dto.customer.response.CustomerResponse;
 import org.softspace.customer.entity.CustomerEntity;
 import org.softspace.customer.enums.CustomerType;
 import org.softspace.customer.exception.CustomerNotFoundException;
-import org.softspace.customer.exception.ValidationException;
 import org.softspace.customer.repository.CustomerRepository;
 import org.softspace.customer.service.mapper.CustomerMapper;
 import org.softspace.customer.service.validation.CustomerValidator;

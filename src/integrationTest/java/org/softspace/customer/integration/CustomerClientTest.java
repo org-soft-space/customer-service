@@ -1,6 +1,7 @@
 package org.softspace.customer.integration;
 
 import com.github.tomakehurst.wiremock.http.Fault;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.softspace.customer.dto.customer.request.CreateCustomerRequest;
@@ -28,6 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class CustomerClientTest extends IntegrationTestBase {
 
     // ======= User Profile Client Tests ===========
+
+    @BeforeEach
+    void resetWireMock() {
+        userProfileWireMock.resetAll();
+    }
 
     @Sql(
             scripts = "classpath:sql/customer/truncate.sql",
