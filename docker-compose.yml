@@ -23,18 +23,37 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USERNAME} -d ${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
+      interval: 10s
+      timeout: 10s
       retries: 5
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
-
     networks:
       - customer-net
 
-volumes:
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - customer-net
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro # подкладываем файл prometheus.yml внутрь контейнера grafana.
+    networks:
+      - customer-net
+
+volumes: # ярлык указывающий на том где хранятся данные вне контейнера.
   pg_data:
+  grafana_data:
 
 networks:
   customer-net:

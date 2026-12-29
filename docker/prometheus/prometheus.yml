@@ -1,0 +1,6 @@
+scrape_configs:
+  - job_name: "customer-service" # имя джоб
+    scrape_interval: 15s
+    metrics_path: "/actuator/prometheus" # точка забора метрик
+    static_configs:
+      - targets: ["customer-service:8084"]
