@@ -5,7 +5,7 @@ WORKDIR /build
 
 COPY gradlew .
 COPY gradle gradle
-COPY build.gradle settings.gradle ./
+COPY build.gradle settings.gradle libraries.gradle ./
 
 RUN  chmod +x ./gradlew dependencies --no-daemon || true
 
